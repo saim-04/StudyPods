@@ -575,10 +575,13 @@ Pod createPod(
 }
 
 int shownStreak(Pod pod) {
+  if (!isJoined(pod)) {
+    return 0;
+  }
   String key = _userStreakKey();
   int baseStreak = pod.streak;
   String baseLast = pod.lastCheckIn;
-  if (isJoined(pod) && key.isNotEmpty && pod.memberStreaks.containsKey(key)) {
+  if (key.isNotEmpty && pod.memberStreaks.containsKey(key)) {
     baseStreak = pod.memberStreaks[key]!;
     baseLast = pod.memberCheckIns[key] ?? '';
   }

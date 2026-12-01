@@ -1270,13 +1270,13 @@ private fun PodDetailScreen(
 }
 
 private fun shownStreak(pod: StudyPod, currentUserId: String): Int {
-    val joined = currentUserId in pod.memberUids
-    val baseStreak = if (joined && currentUserId in pod.memberStreaks) {
+    if (currentUserId !in pod.memberUids) return 0
+    val baseStreak = if (currentUserId in pod.memberStreaks) {
         pod.memberStreaks[currentUserId] ?: pod.streak
     } else {
         pod.streak
     }
-    val baseLast = if (joined && currentUserId in pod.memberCheckIns) {
+    val baseLast = if (currentUserId in pod.memberCheckIns) {
         pod.memberCheckIns[currentUserId].orEmpty()
     } else {
         pod.lastCheckIn
