@@ -29,13 +29,6 @@ class FirebaseService {
   static final Map<String, Pod> _publicPodMap = {};
   static final Map<String, Pod> _myPodMap = {};
 
-  static String _defaultExamDate() {
-    DateTime now = DateTime.now();
-    DateTime exam = DateTime(now.year, now.month, now.day + 18);
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${exam.year}-${two(exam.month)}-${two(exam.day)}';
-  }
-
   // ---------- AUTHENTICATION ----------
 
   static Future<({AppUser? user, String? error, String? code})> signUp({
@@ -61,7 +54,7 @@ class FirebaseService {
         email: email,
         password: '',
         examName: 'Final Exams',
-        examDate: _defaultExamDate(),
+        examDate: '',
       );
 
       await db.collection('users').doc(fbUser.uid).set({
@@ -134,7 +127,7 @@ class FirebaseService {
       email: email,
       password: '',
       examName: 'Final Exams',
-      examDate: _defaultExamDate(),
+      examDate: '',
     );
 
     await docRef.set({
@@ -218,14 +211,17 @@ class FirebaseService {
   }
 
   static Future<void> stopListeners() async {
-    await _userSub?.cancel();
-    await _publicPodsSub?.cancel();
-    await _myPodsSub?.cancel();
+    final userSub = _userSub;
+    final publicSub = _publicPodsSub;
+    final mySub = _myPodsSub;
     _userSub = null;
     _publicPodsSub = null;
     _myPodsSub = null;
     _publicPodMap.clear();
     _myPodMap.clear();
+    await userSub?.cancel();
+    await publicSub?.cancel();
+    await mySub?.cancel();
   }
 
   // ---------- POD & USER WRITE OPERATIONS ----------
@@ -233,6 +229,7 @@ class FirebaseService {
   static Future<void> createPod(
     Pod pod, {
     bool isDiscoverDemo = false,
+    String demoMemberUid = 'demo_farhan',
   }) async {
     String? uid;
     try {
@@ -247,7 +244,7 @@ class FirebaseService {
         : db.collection('pods').doc();
     pod.id = docRef.id;
     pod.ownerId = uid;
-    List<String> targetMemberUids = isDiscoverDemo ? ['demo_farhan'] : [uid];
+    List<String> targetMemberUids = isDiscoverDemo ? [demoMemberUid] : [uid];
     pod.memberUids = targetMemberUids;
     pod.isPublic = true;
 
@@ -262,6 +259,8 @@ class FirebaseService {
       'maxMembers': pod.maxMembers,
       'streak': pod.streak,
       'lastCheckIn': pod.lastCheckIn,
+      'memberStreaks': pod.memberStreaks,
+      'memberCheckIns': pod.memberCheckIns,
       'sessions': pod.sessions.map((s) => s.toMap()).toList(),
       'resources': pod.resources.map((r) => r.toMap()).toList(),
       'createdAt': FieldValue.serverTimestamp(),
@@ -274,17 +273,14 @@ class FirebaseService {
     await db.collection('pods').doc(pod.id).update({
       'memberUids': FieldValue.arrayUnion([uid]),
       'members': FieldValue.arrayUnion([email]),
+      'memberStreaks.$uid': 1,
+      'memberCheckIns.$uid': '',
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
 
   static Future<void> leavePod(Pod pod, String uid, String email) async {
     if (pod.id.isEmpty || uid.isEmpty) return;
-    if (pod.members.isEmpty ||
-        (pod.memberUids.length <= 1 && pod.memberUids.contains(uid))) {
-      await db.collection('pods').doc(pod.id).delete();
-      return;
-    }
     await db.collection('pods').doc(pod.id).update({
       'memberUids': FieldValue.arrayRemove([uid]),
       'members': FieldValue.arrayRemove([email]),
@@ -294,18 +290,28 @@ class FirebaseService {
 
   static Future<void> syncPodActivity(Pod pod) async {
     if (pod.id.isEmpty) return;
+    String? uid;
     try {
-      if (auth.currentUser == null) return;
+      uid = auth.currentUser?.uid;
     } catch (_) {
-      return;
+      uid = null;
     }
-    await db.collection('pods').doc(pod.id).update({
+    if (uid == null) return;
+
+    Map<String, dynamic> updatePayload = {
       'streak': pod.streak,
       'lastCheckIn': pod.lastCheckIn,
       'sessions': pod.sessions.map((s) => s.toMap()).toList(),
       'resources': pod.resources.map((r) => r.toMap()).toList(),
       'updatedAt': FieldValue.serverTimestamp(),
-    });
+    };
+    if (pod.memberStreaks.containsKey(uid)) {
+      updatePayload['memberStreaks.$uid'] = pod.memberStreaks[uid];
+    }
+    if (pod.memberCheckIns.containsKey(uid)) {
+      updatePayload['memberCheckIns.$uid'] = pod.memberCheckIns[uid];
+    }
+    await db.collection('pods').doc(pod.id).update(updatePayload);
   }
 
   static Future<void> updateUserExam(

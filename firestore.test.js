@@ -155,11 +155,13 @@ test("Pod creation, filtered queries, join/leave, and member-only updates", asyn
     })
   );
 
-  // Bob can join the pod
+  // Bob can join the pod and initialize his own streak starting at 1
   await assertSucceeds(
     bobDb.collection("pods").doc("pod_1").update({
       memberUids: [ALICE_UID, BOB_UID],
       members: ["alice@uni.edu", "bob@uni.edu"],
+      [`memberStreaks.${BOB_UID}`]: 1,
+      [`memberCheckIns.${BOB_UID}`]: "",
       updatedAt: new Date(Date.now() - 400),
     })
   );
@@ -169,6 +171,8 @@ test("Pod creation, filtered queries, join/leave, and member-only updates", asyn
     bobDb.collection("pods").doc("pod_1").update({
       streak: 1,
       lastCheckIn: "2026-12-01",
+      [`memberStreaks.${BOB_UID}`]: 2,
+      [`memberCheckIns.${BOB_UID}`]: "2026-12-01",
       sessions: [{ title: "ER Diagrams", time: "2026-12-02T18:00:00.000Z" }],
       resources: [
         {
@@ -191,6 +195,24 @@ test("Pod creation, filtered queries, join/leave, and member-only updates", asyn
       memberUids: [ALICE_UID],
       members: ["alice@uni.edu"],
       updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
+  // Alice (last member) can leave without deleting; pod remains public with 0 members
+  await assertSucceeds(
+    aliceDb.collection("pods").doc("pod_1").update({
+      memberUids: [],
+      members: [],
+      updatedAt: new Date(Date.now() - 150),
+    })
+  );
+
+  // Alice can rejoin and Bob can discover/join the 0-member pod
+  await assertSucceeds(
+    aliceDb.collection("pods").doc("pod_1").update({
+      memberUids: [ALICE_UID],
+      members: ["alice@uni.edu"],
+      updatedAt: new Date(Date.now() - 100),
     })
   );
 

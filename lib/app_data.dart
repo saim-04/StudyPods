@@ -194,7 +194,7 @@ Future<void> loadData() async {
 // PRESENTATION DEMO DATA
 // Demo account: saim@university.edu / 123456
 // ============================================================
-List<Pod> buildDemoPods(String userEmail) {
+List<Pod> buildDemoPods(String? userEmail) {
   DateTime now = DateTime.now();
   DateTime day1 = DateTime(now.year, now.month, now.day + 1, 18, 0);
   DateTime day2 = DateTime(now.year, now.month, now.day + 2, 18, 0);
@@ -203,13 +203,13 @@ List<Pod> buildDemoPods(String userEmail) {
   DateTime day5 = DateTime(now.year, now.month, now.day + 5, 16, 0);
 
   return [
-    // ---------- POD 1 (Joined) ----------
+    // ---------- POD 1 ----------
     Pod(
       name: 'CSE 301 Warriors',
       course: 'Database Systems',
       tags: ['Midterm Prep', 'Daily Practice'],
       members: [
-        userEmail,
+        if (userEmail != null) userEmail,
         'anika@studypods.demo',
         'rafi@studypods.demo',
         'mim@studypods.demo',
@@ -239,19 +239,19 @@ List<Pod> buildDemoPods(String userEmail) {
           title: '3NF vs BCNF',
           type: 'link',
           content: 'https://www.geeksforgeeks.org/normal-forms-in-dbms/',
-          sharedBy: userEmail,
+          sharedBy: userEmail ?? 'anika@studypods.demo',
         ),
       ],
     ),
 
-    // ---------- POD 2 (Joined) ----------
+    // ---------- POD 2 ----------
     Pod(
       name: 'Os Night Owls',
       course: 'Operating Systems',
       tags: ['Final Exam', 'Review'],
       members: [
         'tanvir@studypods.demo',
-        userEmail,
+        if (userEmail != null) userEmail,
         'nayeem@studypods.demo',
       ],
       maxMembers: 5,
@@ -268,7 +268,7 @@ List<Pod> buildDemoPods(String userEmail) {
       ],
     ),
 
-    // ---------- POD 3 (Joined) ----------
+    // ---------- POD 3 ----------
     Pod(
       name: 'Algo Grinders',
       course: 'Algorithms',
@@ -276,7 +276,7 @@ List<Pod> buildDemoPods(String userEmail) {
       members: [
         'sadia@studypods.demo',
         'rakib@studypods.demo',
-        userEmail,
+        if (userEmail != null) userEmail,
         'tisha@studypods.demo',
         'arif@studypods.demo',
       ],
@@ -332,8 +332,9 @@ void loadSeedData() {
   pods = buildDemoPods('saim@university.edu');
 }
 
-// Seeds demo pods to Cloud Firestore when the database has no pods yet
-Future<void> seedStarterPodsIfNeeded() async {
+// Seeds established pods to Cloud Firestore when the database has no pods yet.
+// For new accounts (joinStarterPods: false), all seeded pods stay unjoined in Discover Pods.
+Future<void> seedStarterPodsIfNeeded({bool joinStarterPods = false}) async {
   User? fbUser;
   try {
     fbUser = FirebaseService.auth.currentUser;
@@ -346,10 +347,20 @@ Future<void> seedStarterPodsIfNeeded() async {
   bool exists = await FirebaseService.hasAnyPods(fbUser.uid);
   if (exists) return;
 
-  List<Pod> demoPods = buildDemoPods(me.email);
+  List<Pod> demoPods = buildDemoPods(joinStarterPods ? me.email : null);
+  List<String> demoUids = [
+    'demo_anika',
+    'demo_tanvir',
+    'demo_sadia',
+    'demo_farhan',
+  ];
   for (int i = 0; i < demoPods.length; i++) {
-    bool isDiscover = (i == demoPods.length - 1);
-    await FirebaseService.createPod(demoPods[i], isDiscoverDemo: isDiscover);
+    bool isDiscover = !joinStarterPods || (i == demoPods.length - 1);
+    await FirebaseService.createPod(
+      demoPods[i],
+      isDiscoverDemo: isDiscover,
+      demoMemberUid: demoUids[i % demoUids.length],
+    );
   }
 }
 
@@ -399,7 +410,7 @@ Future<String?> signUp(String name, String email, String password) async {
   }
 
   _startRealtimeSync(result.user!);
-  await seedStarterPodsIfNeeded();
+  await seedStarterPodsIfNeeded(joinStarterPods: false);
   saveData();
   _notifyListeners();
   return null;
@@ -419,7 +430,9 @@ Future<String?> logIn(String email, String password) async {
 
   if (result.error == null && result.user != null) {
     _startRealtimeSync(result.user!);
-    await seedStarterPodsIfNeeded();
+    await seedStarterPodsIfNeeded(
+      joinStarterPods: cleanEmail == 'saim@university.edu',
+    );
     saveData();
     _notifyListeners();
     return null;
@@ -436,7 +449,7 @@ Future<String?> logIn(String email, String password) async {
     );
     if (created.error == null && created.user != null) {
       _startRealtimeSync(created.user!);
-      await seedStarterPodsIfNeeded();
+      await seedStarterPodsIfNeeded(joinStarterPods: true);
       saveData();
       _notifyListeners();
       return null;
@@ -461,6 +474,8 @@ Future<String?> logIn(String email, String password) async {
 void logOut() {
   FirebaseService.signOut();
   currentUser = null;
+  pods = [];
+  saveData();
   _notifyListeners();
 }
 
@@ -470,7 +485,7 @@ void logOut() {
 
 bool isJoined(Pod pod) {
   if (currentUser == null) return false;
-  if (currentUser!.uid.isNotEmpty && pod.memberUids.isNotEmpty) {
+  if (currentUser!.uid.isNotEmpty && pod.id.isNotEmpty) {
     return pod.memberUids.contains(currentUser!.uid);
   }
   return pod.members.contains(currentUser!.email);
@@ -484,6 +499,11 @@ List<Pod> myPods() {
     }
   }
   return result;
+}
+
+String _userStreakKey() {
+  if (currentUser == null) return '';
+  return currentUser!.uid.isNotEmpty ? currentUser!.uid : currentUser!.email;
 }
 
 String? joinPod(Pod pod) {
@@ -502,6 +522,11 @@ String? joinPod(Pod pod) {
   if (currentUser!.uid.isNotEmpty && !pod.memberUids.contains(currentUser!.uid)) {
     pod.memberUids.add(currentUser!.uid);
   }
+  String key = _userStreakKey();
+  if (key.isNotEmpty) {
+    pod.memberStreaks[key] = 1;
+    pod.memberCheckIns[key] = '';
+  }
   saveData();
   _notifyListeners();
   FirebaseService.joinPod(pod, currentUser!.uid, currentUser!.email);
@@ -514,9 +539,6 @@ void leavePod(Pod pod) {
   String email = currentUser!.email;
   pod.members.remove(email);
   pod.memberUids.remove(uid);
-  if (pod.members.isEmpty || (uid.isNotEmpty && pod.memberUids.isEmpty)) {
-    pods.remove(pod);
-  }
   saveData();
   _notifyListeners();
   FirebaseService.leavePod(pod, uid, email);
@@ -530,6 +552,7 @@ Pod createPod(
 ) {
   String uid = currentUser?.uid ?? '';
   String email = currentUser?.email ?? '';
+  String key = uid.isNotEmpty ? uid : email;
   Pod pod = Pod(
     ownerId: uid,
     memberUids: uid.isNotEmpty ? [uid] : [],
@@ -539,6 +562,8 @@ Pod createPod(
     tags: tags,
     members: [email],
     maxMembers: maxMembers,
+    memberStreaks: key.isNotEmpty ? {key: 0} : {},
+    memberCheckIns: key.isNotEmpty ? {key: ''} : {},
     sessions: [],
     resources: [],
   );
@@ -550,29 +575,53 @@ Pod createPod(
 }
 
 int shownStreak(Pod pod) {
-  if (pod.lastCheckIn == '') {
-    return pod.streak;
+  String key = _userStreakKey();
+  int baseStreak = pod.streak;
+  String baseLast = pod.lastCheckIn;
+  if (isJoined(pod) && key.isNotEmpty && pod.memberStreaks.containsKey(key)) {
+    baseStreak = pod.memberStreaks[key]!;
+    baseLast = pod.memberCheckIns[key] ?? '';
   }
-  if (pod.lastCheckIn == todayKey() || pod.lastCheckIn == yesterdayKey()) {
-    return pod.streak;
+  if (baseLast == '') {
+    return baseStreak;
+  }
+  if (baseLast == todayKey() || baseLast == yesterdayKey()) {
+    return baseStreak;
   }
   return 0;
 }
 
 bool checkedInToday(Pod pod) {
+  String key = _userStreakKey();
+  if (key.isNotEmpty && pod.memberCheckIns.containsKey(key)) {
+    return pod.memberCheckIns[key] == todayKey();
+  }
   return pod.lastCheckIn == todayKey();
 }
 
 void checkIn(Pod pod) {
-  if (pod.lastCheckIn == todayKey()) {
+  String key = _userStreakKey();
+  String currentLast = (key.isNotEmpty && pod.memberCheckIns.containsKey(key))
+      ? (pod.memberCheckIns[key] ?? '')
+      : pod.lastCheckIn;
+  if (currentLast == todayKey()) {
     return;
   }
-  if (pod.lastCheckIn == '' || pod.lastCheckIn == yesterdayKey()) {
-    pod.streak = pod.streak + 1;
-  } else {
-    pod.streak = 1;
+  int currentVal = (key.isNotEmpty && pod.memberStreaks.containsKey(key))
+      ? pod.memberStreaks[key]!
+      : pod.streak;
+  int nextStreak = (currentLast == '' || currentLast == yesterdayKey())
+      ? currentVal + 1
+      : 1;
+
+  if (key.isNotEmpty) {
+    pod.memberStreaks[key] = nextStreak;
+    pod.memberCheckIns[key] = todayKey();
   }
-  pod.lastCheckIn = todayKey();
+  if (pod.streak == 0 || nextStreak > pod.streak || pod.memberUids.length <= 1) {
+    pod.streak = nextStreak;
+    pod.lastCheckIn = todayKey();
+  }
   saveData();
   _notifyListeners();
   FirebaseService.syncPodActivity(pod);

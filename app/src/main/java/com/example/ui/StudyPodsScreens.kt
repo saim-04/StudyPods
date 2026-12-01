@@ -286,16 +286,19 @@ fun StudyPodsMainScaffold(viewModel: StudyPodsViewModel) {
                         0 -> PodsTabScreen(
                             myPods = data.myPods,
                             discoverPods = data.discoverPods,
+                            currentUserId = viewModel.currentUserId,
                             onOpenPod = { selectedPodId = it.id },
                             onJoinPod = { viewModel.joinPod(it) },
                         )
                         1 -> ScheduleTabScreen(
                             data = data,
+                            currentUserId = viewModel.currentUserId,
                             fallbackName = viewModel.currentUserName,
                             onUpdateExam = { name, date -> viewModel.updateExam(name, date) },
                         )
                         2 -> ProfileTabScreen(
                             data = data,
+                            currentUserId = viewModel.currentUserId,
                             fallbackName = viewModel.currentUserName,
                             fallbackEmail = viewModel.currentUserEmail,
                             onSignOut = {
@@ -313,6 +316,7 @@ fun StudyPodsMainScaffold(viewModel: StudyPodsViewModel) {
 private fun PodsTabScreen(
     myPods: List<StudyPod>,
     discoverPods: List<StudyPod>,
+    currentUserId: String,
     onOpenPod: (StudyPod) -> Unit,
     onJoinPod: (StudyPod) -> Unit,
 ) {
@@ -377,6 +381,7 @@ private fun PodsTabScreen(
             PodCardItem(
                 pod = pod,
                 isJoined = true,
+                currentUserId = currentUserId,
                 onOpen = { onOpenPod(pod) },
                 onJoin = {},
             )
@@ -397,6 +402,7 @@ private fun PodsTabScreen(
                 PodCardItem(
                     pod = pod,
                     isJoined = false,
+                    currentUserId = currentUserId,
                     onOpen = { onOpenPod(pod) },
                     onJoin = { onJoinPod(pod) },
                 )
@@ -412,6 +418,7 @@ private fun PodsTabScreen(
 private fun PodCardItem(
     pod: StudyPod,
     isJoined: Boolean,
+    currentUserId: String,
     onOpen: () -> Unit,
     onJoin: () -> Unit,
 ) {
@@ -471,7 +478,7 @@ private fun PodCardItem(
                     color = StudyText,
                 )
                 Text(
-                    text = "streak ${shownStreak(pod)}d",
+                    text = "streak ${shownStreak(pod, currentUserId)}d",
                     color = StudyText,
                 )
             }
@@ -504,6 +511,7 @@ private fun PodCardItem(
 @Composable
 private fun ScheduleTabScreen(
     data: StudyPodsDashboard,
+    currentUserId: String,
     fallbackName: String,
     onUpdateExam: (String, String) -> Unit,
 ) {
@@ -537,7 +545,7 @@ private fun ScheduleTabScreen(
     }
 
     val displayName = data.profile?.name?.ifBlank { fallbackName } ?: fallbackName
-    val combinedStreak = data.myPods.sumOf { shownStreak(it) }
+    val combinedStreak = data.myPods.sumOf { shownStreak(it, currentUserId) }
 
     Column(
         modifier = Modifier
@@ -677,13 +685,14 @@ private fun ScheduleTabScreen(
 @Composable
 private fun ProfileTabScreen(
     data: StudyPodsDashboard,
+    currentUserId: String,
     fallbackName: String,
     fallbackEmail: String,
     onSignOut: () -> Unit,
 ) {
     val displayName = data.profile?.name?.ifBlank { fallbackName } ?: fallbackName
     val email = data.profile?.email?.ifBlank { fallbackEmail } ?: fallbackEmail
-    val combinedStreak = data.myPods.sumOf { shownStreak(it) }
+    val combinedStreak = data.myPods.sumOf { shownStreak(it, currentUserId) }
 
     Column(
         modifier = Modifier
@@ -741,7 +750,7 @@ private fun ProfileTabScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(pod.name, color = StudyText)
-                        Text("${shownStreak(pod)}d", fontWeight = FontWeight.Bold, color = StudyPrimary)
+                        Text("${shownStreak(pod, currentUserId)}d", fontWeight = FontWeight.Bold, color = StudyPrimary)
                     }
                 }
             }
@@ -782,6 +791,7 @@ private fun CreatePodScreen(
     onBack: () -> Unit,
     onCreate: (String, String, List<String>, Int) -> Unit,
 ) {
+    val customCourseOption = "Custom"
     val courses = listOf(
         "Database Systems",
         "Algorithms",
@@ -789,6 +799,7 @@ private fun CreatePodScreen(
         "Computer Networks",
         "Data Structures",
         "Software Engineering",
+        customCourseOption,
     )
     val goals = listOf(
         "Midterm Prep",
@@ -801,6 +812,7 @@ private fun CreatePodScreen(
 
     var name by remember { mutableStateOf("") }
     var selectedCourse by remember { mutableStateOf(courses.first()) }
+    var customCourse by remember { mutableStateOf("") }
     var selectedGoals by remember { mutableStateOf(setOf<String>()) }
     var maxMembers by remember { mutableStateOf(5f) }
 
@@ -846,6 +858,19 @@ private fun CreatePodScreen(
                     )
                 }
             }
+            if (selectedCourse == customCourseOption) {
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = customCourse,
+                    onValueChange = { customCourse = it },
+                    label = { Text("Custom Course Name") },
+                    placeholder = { Text("e.g. Artificial Intelligence") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("custom_course_input"),
+                )
+            }
             Spacer(modifier = Modifier.height(18.dp))
             Text("Goals", fontWeight = FontWeight.Bold, color = StudyText)
             Spacer(modifier = Modifier.height(8.dp))
@@ -879,10 +904,11 @@ private fun CreatePodScreen(
                 steps = 7,
             )
             Spacer(modifier = Modifier.height(24.dp))
+            val finalCourse = if (selectedCourse == customCourseOption) customCourse.trim() else selectedCourse
             Button(
                 onClick = {
-                    if (name.trim().isNotEmpty()) {
-                        onCreate(name.trim(), selectedCourse, selectedGoals.toList(), maxMembers.roundToInt())
+                    if (name.trim().isNotEmpty() && finalCourse.isNotEmpty()) {
+                        onCreate(name.trim(), finalCourse, selectedGoals.toList(), maxMembers.roundToInt())
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = StudyPrimary),
@@ -977,7 +1003,12 @@ private fun PodDetailScreen(
                 when (tabIndex) {
                     0 -> {
                         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                        val checkedToday = pod.lastCheckIn == today
+                        val userLastCheckIn = if (pod.memberCheckIns.containsKey(currentUserId)) {
+                            pod.memberCheckIns[currentUserId].orEmpty()
+                        } else {
+                            pod.lastCheckIn
+                        }
+                        val checkedToday = userLastCheckIn == today
                         Card(
                             colors = CardDefaults.cardColors(containerColor = StudyCard),
                             shape = RoundedCornerShape(18.dp),
@@ -991,7 +1022,7 @@ private fun PodDetailScreen(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Pod Streak", fontSize = 13.sp, color = StudyMutedText)
-                                    Text("${shownStreak(pod)} days", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                    Text("${shownStreak(pod, currentUserId)} days", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                 }
                                 if (isJoined) {
                                     Button(
@@ -1238,11 +1269,22 @@ private fun PodDetailScreen(
     }
 }
 
-private fun shownStreak(pod: StudyPod): Int {
-    if (pod.lastCheckIn.isEmpty()) return pod.streak
+private fun shownStreak(pod: StudyPod, currentUserId: String): Int {
+    val joined = currentUserId in pod.memberUids
+    val baseStreak = if (joined && currentUserId in pod.memberStreaks) {
+        pod.memberStreaks[currentUserId] ?: pod.streak
+    } else {
+        pod.streak
+    }
+    val baseLast = if (joined && currentUserId in pod.memberCheckIns) {
+        pod.memberCheckIns[currentUserId].orEmpty()
+    } else {
+        pod.lastCheckIn
+    }
+    if (baseLast.isEmpty()) return baseStreak
     val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     val today = fmt.format(Date())
     val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
     val yesterday = fmt.format(cal.time)
-    return if (pod.lastCheckIn == today || pod.lastCheckIn == yesterday) pod.streak else 0
+    return if (baseLast == today || baseLast == yesterday) baseStreak else 0
 }

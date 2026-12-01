@@ -120,18 +120,13 @@ class StudyPodsRepository(private val db: FirebaseFirestore) {
             if (!existing.exists()) {
                 val safeName = name.trim().take(80).ifEmpty { "Student" }
                 val safeEmail = email.trim().lowercase().take(120).ifEmpty { "student@studypods.app" }
-                val cal = java.util.Calendar.getInstance().apply {
-                    add(java.util.Calendar.DAY_OF_YEAR, 18)
-                }
-                val defaultExamDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-                    .format(cal.time)
                 docRef.set(
                     mapOf(
                         "uid" to uid,
                         "name" to safeName,
                         "email" to safeEmail,
                         "examName" to "Final Exams",
-                        "examDate" to defaultExamDate,
+                        "examDate" to "",
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp(),
                     )
@@ -175,16 +170,15 @@ class StudyPodsRepository(private val db: FirebaseFirestore) {
                 return isoFmt.format(cal.time)
             }
 
-            val email = creatorEmail.ifBlank { uid }
             val demoPods = listOf(
                 mapOf(
                     "ownerId" to uid,
-                    "memberUids" to listOf(uid),
+                    "memberUids" to listOf("demo_anika"),
                     "isPublic" to true,
                     "name" to "CSE 301 Warriors",
                     "course" to "Database Systems",
                     "tags" to listOf("Midterm Prep", "Daily Practice"),
-                    "members" to listOf(email, "anika@studypods.demo", "rafi@studypods.demo", "mim@studypods.demo"),
+                    "members" to listOf("anika@studypods.demo", "rafi@studypods.demo", "mim@studypods.demo"),
                     "maxMembers" to 6,
                     "streak" to 12,
                     "lastCheckIn" to "",
@@ -203,7 +197,7 @@ class StudyPodsRepository(private val db: FirebaseFirestore) {
                             "title" to "3NF vs BCNF",
                             "type" to "link",
                             "content" to "https://www.geeksforgeeks.org/normal-forms-in-dbms/",
-                            "sharedBy" to email,
+                            "sharedBy" to "rafi@studypods.demo",
                         ),
                     ),
                     "createdAt" to FieldValue.serverTimestamp(),
@@ -211,12 +205,12 @@ class StudyPodsRepository(private val db: FirebaseFirestore) {
                 ),
                 mapOf(
                     "ownerId" to uid,
-                    "memberUids" to listOf(uid),
+                    "memberUids" to listOf("demo_tanvir"),
                     "isPublic" to true,
                     "name" to "Os Night Owls",
                     "course" to "Operating Systems",
                     "tags" to listOf("Final Exam", "Review"),
-                    "members" to listOf("tanvir@studypods.demo", email, "nayeem@studypods.demo"),
+                    "members" to listOf("tanvir@studypods.demo", "nayeem@studypods.demo"),
                     "maxMembers" to 5,
                     "streak" to 5,
                     "lastCheckIn" to "",
@@ -236,12 +230,12 @@ class StudyPodsRepository(private val db: FirebaseFirestore) {
                 ),
                 mapOf(
                     "ownerId" to uid,
-                    "memberUids" to listOf(uid),
+                    "memberUids" to listOf("demo_sadia"),
                     "isPublic" to true,
                     "name" to "Algo Grinders",
                     "course" to "Algorithms",
                     "tags" to listOf("Contest Prep", "Daily Practice"),
-                    "members" to listOf("sadia@studypods.demo", "rakib@studypods.demo", email, "tisha@studypods.demo"),
+                    "members" to listOf("sadia@studypods.demo", "rakib@studypods.demo", "tisha@studypods.demo"),
                     "maxMembers" to 8,
                     "streak" to 27,
                     "lastCheckIn" to "",
@@ -344,6 +338,8 @@ class StudyPodsRepository(private val db: FirebaseFirestore) {
                     "maxMembers" to boundedMax,
                     "streak" to 0,
                     "lastCheckIn" to "",
+                    "memberStreaks" to mapOf(uid to 0),
+                    "memberCheckIns" to mapOf(uid to ""),
                     "sessions" to emptyList<Map<String, Any>>(),
                     "resources" to emptyList<Map<String, Any>>(),
                     "createdAt" to FieldValue.serverTimestamp(),
@@ -370,6 +366,8 @@ class StudyPodsRepository(private val db: FirebaseFirestore) {
                 mapOf(
                     "memberUids" to newMemberUids,
                     "members" to newMembers,
+                    "memberStreaks.$uid" to 1,
+                    "memberCheckIns.$uid" to "",
                     "updatedAt" to FieldValue.serverTimestamp(),
                 )
             ).await()
@@ -390,17 +388,13 @@ class StudyPodsRepository(private val db: FirebaseFirestore) {
             val remainingUids = pod.memberUids.filter { it != uid }
             val remainingMembers = pod.members.filter { it != userEmail }
             val docRef = db.collection("pods").document(pod.id)
-            if (remainingUids.isEmpty()) {
-                docRef.delete().await()
-            } else {
-                docRef.update(
-                    mapOf(
-                        "memberUids" to remainingUids,
-                        "members" to remainingMembers,
-                        "updatedAt" to FieldValue.serverTimestamp(),
-                    )
-                ).await()
-            }
+            docRef.update(
+                mapOf(
+                    "memberUids" to remainingUids,
+                    "members" to remainingMembers,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -413,21 +407,30 @@ class StudyPodsRepository(private val db: FirebaseFirestore) {
     suspend fun checkIn(pod: StudyPod, todayKey: String, yesterdayKey: String): Result<Unit> {
         val docPath = "pods/${pod.id}"
         return try {
-            requireUserId()
+            val uid = requireUserId()
             require(pod.id.isNotBlank()) { "Pod ID is required" }
-            if (pod.lastCheckIn == todayKey) return Result.success(Unit)
-            val nextStreak = if (pod.lastCheckIn.isEmpty() || pod.lastCheckIn == yesterdayKey) {
-                pod.streak + 1
+            val currentLast = if (pod.memberCheckIns.containsKey(uid)) {
+                pod.memberCheckIns[uid].orEmpty()
+            } else {
+                pod.lastCheckIn
+            }
+            if (currentLast == todayKey) return Result.success(Unit)
+            val currentStreak = pod.memberStreaks[uid] ?: pod.streak
+            val nextStreak = if (currentLast.isEmpty() || currentLast == yesterdayKey) {
+                currentStreak + 1
             } else {
                 1
             }
-            db.collection("pods").document(pod.id).update(
-                mapOf(
-                    "streak" to nextStreak,
-                    "lastCheckIn" to todayKey,
-                    "updatedAt" to FieldValue.serverTimestamp(),
-                )
-            ).await()
+            val updates = mutableMapOf<String, Any>(
+                "memberStreaks.$uid" to nextStreak,
+                "memberCheckIns.$uid" to todayKey,
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            if (pod.streak == 0 || nextStreak > pod.streak || pod.memberUids.size <= 1) {
+                updates["streak"] = nextStreak
+                updates["lastCheckIn"] = todayKey
+            }
+            db.collection("pods").document(pod.id).update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

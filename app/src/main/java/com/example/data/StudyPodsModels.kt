@@ -58,6 +58,8 @@ data class StudyPod(
     val maxMembers: Int = 5,
     val streak: Int = 0,
     val lastCheckIn: String = "",
+    val memberStreaks: Map<String, Int> = emptyMap(),
+    val memberCheckIns: Map<String, String> = emptyMap(),
     val sessions: List<PodSession> = emptyList(),
     val resources: List<PodResource> = emptyList(),
     val updatedAt: Timestamp? = null,
@@ -82,6 +84,18 @@ data class StudyPod(
                     sharedBy = map["sharedBy"] as? String ?: "",
                 )
             }
+            val rawStreaks = data["memberStreaks"] as? Map<*, *> ?: emptyMap<Any?, Any?>()
+            val parsedStreaks = rawStreaks.entries.mapNotNull { (k, v) ->
+                val key = k as? String
+                val value = (v as? Number)?.toInt()
+                if (key != null && value != null) key to value else null
+            }.toMap()
+            val rawCheckIns = data["memberCheckIns"] as? Map<*, *> ?: emptyMap<Any?, Any?>()
+            val parsedCheckIns = rawCheckIns.entries.mapNotNull { (k, v) ->
+                val key = k as? String
+                val value = v as? String
+                if (key != null && value != null) key to value else null
+            }.toMap()
             return StudyPod(
                 id = doc.id,
                 ownerId = data["ownerId"] as? String ?: "",
@@ -94,6 +108,8 @@ data class StudyPod(
                 maxMembers = (data["maxMembers"] as? Number)?.toInt() ?: 5,
                 streak = (data["streak"] as? Number)?.toInt() ?: 0,
                 lastCheckIn = data["lastCheckIn"] as? String ?: "",
+                memberStreaks = parsedStreaks,
+                memberCheckIns = parsedCheckIns,
                 sessions = parsedSessions,
                 resources = parsedResources,
                 updatedAt = doc.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),

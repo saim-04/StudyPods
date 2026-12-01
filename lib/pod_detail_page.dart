@@ -315,7 +315,7 @@ class _PodDetailPageState extends State<PodDetailPage> {
               setState(() {});
               showMessage(
                 context,
-                'Checked in! Streak is now ${pod.streak} days',
+                'Checked in! Streak is now ${shownStreak(pod)} days',
               );
             },
       child: Text(

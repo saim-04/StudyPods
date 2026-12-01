@@ -34,7 +34,7 @@ StudyPods is a collaborative study-group app where students can create or join s
 
 5. **Demo Data for Presenting to Your Teacher**
    - **Quick Demo Login**: On the Login screen, enter **`saim@university.edu`** / **`123456`** (or click **Reset sample data** anytime to restore fresh demo records).
-   - **Auto-Seeded Demo Pods**: On first login or sign-up, the app automatically populates **4 study pods** (3 active pods: *CSE 301 Warriors*, *Os Night Owls*, *Algo Grinders*, plus 1 discoverable pod: *Network Ninjas* with a **Join Pod** button), upcoming study sessions, shared notes & links, daily streaks (44 combined days), and an **18-day Final Exams** countdown.
+   - **New Accounts & Established Pods**: Brand-new accounts created via **Sign Up** start with **0 joined pods**, **0 streak days**, and an empty Exam Countdown (`Tap to set exam date`), showing the **4 established pods** (*CSE 301 Warriors*, *Os Night Owls*, *Algo Grinders*, *Network Ninjas*) under **Discover Pods**. When a user joins an existing pod, their personal streak in that pod starts from **streak 1**.
 
 ---
 
@@ -65,10 +65,10 @@ No third-party REST APIs or hardcoded secrets are used. All cloud communication 
 | `login_page.dart` | Tap **Reset sample data** | `resetData()` | `FirebaseService.signOut()` | Signs out of Firebase Auth and clears local cache. |
 | `signup_page.dart` | Tap **Sign Up** | `signUp(name, email, password)` | `FirebaseService.signUp(...)` → `createUserWithEmailAndPassword()` + `/users/{uid}.set(...)` + `seedStarterPodsIfNeeded()` | Creates Firebase Auth account, saves profile in Firestore, starts real-time sync, and seeds starter study pods. |
 | `home_page.dart` | View Pods / Search / Switch Tabs | `myPods()`, `isJoined()`, `shownStreak()`, listens to `dataVersion` | Real-time `_publicPodsSub` & `_myPodsSub` streams | `ValueListenableBuilder(valueListenable: dataVersion)` rebuilds Pods, Schedule, and Profile automatically whenever Firestore updates. |
-| `home_page.dart` & `pod_detail_page.dart` | Tap **Join Pod** / **Join** | `joinPod(pod)` | `FirebaseService.joinPod(...)` → `FieldValue.arrayUnion` on `memberUids` & `members` | Adds user to the pod in Firestore; all pod members see the new member immediately. |
+| `home_page.dart` & `pod_detail_page.dart` | Tap **Join Pod** / **Join** | `joinPod(pod)` | `FirebaseService.joinPod(...)` → `FieldValue.arrayUnion` + `memberStreaks.$uid = 1` | Adds user to the pod in Firestore and starts their personal pod streak at **1**. |
 | `create_pod_page.dart` | Tap **Create Pod** | `createPod(name, course, tags, maxMembers)` | `FirebaseService.createPod(pod)` → `/pods/{id}.set(...)` | Creates a public pod in Firestore with server timestamps. |
 | `pod_detail_page.dart` | Tap **Check In** | `checkIn(pod)` | `FirebaseService.syncPodActivity(pod)` | Updates `streak` and `lastCheckIn` in Firestore. |
-| `pod_detail_page.dart` | Tap **Leave Pod** | `leavePod(pod)` | `FirebaseService.leavePod(...)` → `arrayRemove` or `.delete()` | Removes user from pod (or deletes pod if last member leaves). |
+| `pod_detail_page.dart` | Tap **Leave Pod** | `leavePod(pod)` | `FirebaseService.leavePod(...)` → `arrayRemove` | Removes user from pod (`memberUids` & `members`) while keeping the pod in **Discover Pods** so they can rejoin or new members can join. |
 | `pod_detail_page.dart` | Delete Session / Resource | `deleteSession()`, `deleteResource()` | `FirebaseService.syncPodActivity(pod)` | Syncs updated `sessions` or `resources` array to Firestore. |
 | `add_session_page.dart` | Tap **Save Session** | `addSession(pod, title, time)` | `FirebaseService.syncPodActivity(pod)` | Appends session `{title, time}` and syncs to Firestore. |
 | `add_resource_page.dart` | Tap **Share** | `addResource(pod, title, type, content)` | `FirebaseService.syncPodActivity(pod)` | Inserts note/link resource and syncs to Firestore. |
@@ -92,7 +92,7 @@ No third-party REST APIs or hardcoded secrets are used. All cloud communication 
   - `stopListeners()`: Cancels active Firestore stream subscriptions cleanly on sign-out.
   - `createPod(pod)`: Writes a new `/pods/{id}` document to Firestore.
   - `joinPod(pod, uid, email)`: Atomically adds `uid` and `email` via `FieldValue.arrayUnion`.
-  - `leavePod(pod, uid, email)`: Removes `uid` and `email` via `FieldValue.arrayRemove`, or deletes the pod if empty.
+  - `leavePod(pod, uid, email)`: Removes `uid` and `email` via `FieldValue.arrayRemove`, keeping the public pod discoverable for rejoining or new members.
   - `syncPodActivity(pod)`: Pushes updated `streak`, `lastCheckIn`, `sessions`, and `resources` to `/pods/{id}`.
   - `updateUserExam(uid, examName, examDate)`: Updates exam countdown fields in `/users/{uid}`.
   - `_friendlyAuthError(e)`: Translates `FirebaseAuthException` error codes into readable UI messages.
@@ -118,7 +118,7 @@ No third-party REST APIs or hardcoded secrets are used. All cloud communication 
 - **`lib/pod_detail_page.dart`**: `PodDetailPage` (`joinBanner`, `sessionsTab`, `checkInButton`, `sessionRow`, `membersTab`, `memberRow`, `smallLabel`, `confirmLeave`, `resourcesTab`, `resourceRow`, `showResource`) — 3-tab pod workspace.
 - **`lib/schedule_page.dart`**: `SchedulePage` (`examText`, `editExam`, `build`, `sessionCard`, `statBox`) — exam countdown banner, cross-pod upcoming sessions, and streak summary.
 - **`lib/profile_page.dart`**: `ProfilePage` (`build`, `statBox`, `streakRow`) — user profile card, streaks by pod, and log out.
-- **`lib/create_pod_page.dart`**: `CreatePodPage` (`doCreate`, `build`, `goalChip`) — pod creation form with course dropdown, goal chips, and max-members slider.
+- **`lib/create_pod_page.dart`**: `CreatePodPage` (`doCreate`, `build`, `goalChip`) — pod creation form with course dropdown (including `Other (Custom Course)` custom text input), goal chips, and max-members slider.
 - **`lib/add_session_page.dart`**: `AddSessionPage` (`pickDate`, `pickTime`, `doSave`, `build`) — date/time picker form to schedule a study session.
 - **`lib/add_resource_page.dart`**: `AddResourcePage` (`doShare`, `build`, `typeChip`) — note/link sharing form.
 

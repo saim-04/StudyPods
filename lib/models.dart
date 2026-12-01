@@ -126,6 +126,8 @@ class Pod {
   int maxMembers; // maximum koyjon member hobe
   int streak; // koto din streak
   String lastCheckIn; // last kobe check in hoyeche ('yyyy-MM-dd'), na hole ''
+  Map<String, int> memberStreaks; // prottek member er nijer streak
+  Map<String, String> memberCheckIns; // prottek member er last check-in date
   List<Session> sessions;
   List<Resource> resources;
   int updatedAtMillis;
@@ -142,10 +144,38 @@ class Pod {
     required this.maxMembers,
     this.streak = 0,
     this.lastCheckIn = '',
+    Map<String, int>? memberStreaks,
+    Map<String, String>? memberCheckIns,
     required this.sessions,
     required this.resources,
     this.updatedAtMillis = 0,
-  }) : memberUids = memberUids ?? [];
+  })  : memberUids = memberUids ?? [],
+        memberStreaks = memberStreaks ?? {},
+        memberCheckIns = memberCheckIns ?? {};
+
+  static Map<String, int> _parseIntMap(dynamic raw) {
+    Map<String, int> result = {};
+    if (raw is Map) {
+      raw.forEach((key, value) {
+        if (key != null && value is num) {
+          result[key.toString()] = value.toInt();
+        }
+      });
+    }
+    return result;
+  }
+
+  static Map<String, String> _parseStringMap(dynamic raw) {
+    Map<String, String> result = {};
+    if (raw is Map) {
+      raw.forEach((key, value) {
+        if (key != null && value != null) {
+          result[key.toString()] = value.toString();
+        }
+      });
+    }
+    return result;
+  }
 
   Map<String, dynamic> toMap() {
     return {
@@ -160,6 +190,8 @@ class Pod {
       'maxMembers': maxMembers,
       'streak': streak,
       'lastCheckIn': lastCheckIn,
+      'memberStreaks': memberStreaks,
+      'memberCheckIns': memberCheckIns,
       'sessions': sessions.map((s) => s.toMap()).toList(),
       'resources': resources.map((r) => r.toMap()).toList(),
     };
@@ -188,6 +220,8 @@ class Pod {
       maxMembers: (map['maxMembers'] as num?)?.toInt() ?? 5,
       streak: (map['streak'] as num?)?.toInt() ?? 0,
       lastCheckIn: (map['lastCheckIn'] as String?) ?? '',
+      memberStreaks: _parseIntMap(map['memberStreaks']),
+      memberCheckIns: _parseStringMap(map['memberCheckIns']),
       sessions: loadedSessions,
       resources: loadedResources,
     );
@@ -218,6 +252,8 @@ class Pod {
       maxMembers: (map['maxMembers'] as num?)?.toInt() ?? 5,
       streak: (map['streak'] as num?)?.toInt() ?? 0,
       lastCheckIn: (map['lastCheckIn'] as String?) ?? '',
+      memberStreaks: _parseIntMap(map['memberStreaks']),
+      memberCheckIns: _parseStringMap(map['memberCheckIns']),
       sessions: loadedSessions,
       resources: loadedResources,
       updatedAtMillis: updatedTs?.millisecondsSinceEpoch ?? 0,

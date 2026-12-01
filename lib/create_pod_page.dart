@@ -13,6 +13,8 @@ class CreatePodPage extends StatefulWidget {
 }
 
 class _CreatePodPageState extends State<CreatePodPage> {
+  static const String customCourseOption = 'Other (Custom Course)';
+
   // Dropdown e jei course gulo dekhabe
   List<String> courses = [
     'Database Systems',
@@ -23,6 +25,7 @@ class _CreatePodPageState extends State<CreatePodPage> {
     'Software Engineering',
     'Microprocessors',
     'Computer Architecture',
+    customCourseOption,
   ];
 
   // Goal chip e jei goal gulo dekhabe
@@ -43,9 +46,17 @@ class _CreatePodPageState extends State<CreatePodPage> {
 
   // Pod Name input box e ja likha hobe ta ekhane thakbe
   TextEditingController nameController = TextEditingController();
+  TextEditingController customCourseController = TextEditingController();
 
   // Dropdown theke kon course select kora hoise (kichu select na korle null)
   String? selectedCourse;
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    customCourseController.dispose();
+    super.dispose();
+  }
 
   // Create Pod button e click korle eta cholbe
   void doCreate() {
@@ -53,15 +64,25 @@ class _CreatePodPageState extends State<CreatePodPage> {
       showMessage(context, 'Please enter a pod name');
       return;
     }
-    if (selectedCourse == null) {
-      showMessage(context, 'Please select a course');
+
+    String finalCourse = selectedCourse == customCourseOption
+        ? customCourseController.text.trim()
+        : (selectedCourse ?? '');
+
+    if (finalCourse.isEmpty) {
+      showMessage(
+        context,
+        selectedCourse == customCourseOption
+            ? 'Please enter your course name'
+            : 'Please select a course',
+      );
       return;
     }
 
     // Notun pod toiri hoy (app_data.dart er createPod function)
     createPod(
       nameController.text.trim(),
-      selectedCourse!,
+      finalCourse,
       selectedGoals.toList(),
       maxMembers.round(),
     );
@@ -156,9 +177,26 @@ class _CreatePodPageState extends State<CreatePodPage> {
                     DropdownMenuItem(value: course, child: Text(course)),
                 ],
                 onChanged: (value) {
-                  selectedCourse = value;
+                  setState(() {
+                    selectedCourse = value;
+                  });
                 },
               ),
+              if (selectedCourse == customCourseOption) ...[
+                SizedBox(height: 12),
+                TextField(
+                  controller: customCourseController,
+                  decoration: InputDecoration(
+                    hintText: 'Enter custom course name',
+                    filled: true,
+                    fillColor: inputColor,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ],
               SizedBox(height: 22),
 
               // ---------- GOALS LABEL + CHIPS ----------
