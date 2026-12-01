@@ -1,0 +1,6 @@
+{
+  "name": "StudyPods",
+  "description": "Collaborative study pods app with Firebase Authentication and real-time Cloud Firestore syncing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

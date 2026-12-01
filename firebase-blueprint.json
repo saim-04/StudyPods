@@ -1,0 +1,145 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated StudyPods user profile and exam countdown settings.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication user UID matching document ID."
+        },
+        "name": {
+          "type": "string",
+          "description": "User full display name."
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address (private to owner)."
+        },
+        "examName": {
+          "type": "string",
+          "description": "Upcoming exam title for countdown banner."
+        },
+        "examDate": {
+          "type": "string",
+          "description": "Upcoming exam date in yyyy-MM-dd format or empty string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "email",
+        "examName",
+        "examDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudyPod": {
+      "title": "StudyPod",
+      "description": "Collaborative study group with sessions, shared resources, members, and streak.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the pod creator."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list of Firebase Auth UIDs belonging to this pod (1..10)."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the pod is discoverable in Discover Pods."
+        },
+        "name": {
+          "type": "string",
+          "description": "Pod display name."
+        },
+        "course": {
+          "type": "string",
+          "description": "Course name associated with the pod."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Study goal tags (max 10)."
+        },
+        "members": {
+          "type": "array",
+          "description": "Member email/identifier strings displayed in UI (max 10)."
+        },
+        "maxMembers": {
+          "type": "integer",
+          "description": "Maximum allowed members (2..10)."
+        },
+        "streak": {
+          "type": "integer",
+          "description": "Current daily check-in streak count."
+        },
+        "lastCheckIn": {
+          "type": "string",
+          "description": "Last check-in date in yyyy-MM-dd format or empty string."
+        },
+        "sessions": {
+          "type": "array",
+          "description": "List of scheduled study session maps ({title, time})."
+        },
+        "resources": {
+          "type": "array",
+          "description": "List of shared resource maps ({title, type, content, sharedBy})."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when pod was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when pod was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "isPublic",
+        "name",
+        "course",
+        "tags",
+        "members",
+        "maxMembers",
+        "streak",
+        "lastCheckIn",
+        "sessions",
+        "resources",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Per-user profile and exam countdown document."
+    },
+    "/pods/{podId}": {
+      "schema": {
+        "$ref": "#/entities/StudyPod"
+      },
+      "description": "Collaborative study pods synced in real time across members."
+    }
+  }
+}

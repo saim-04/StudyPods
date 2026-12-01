@@ -1,0 +1,128 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidUserProfile(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.examName is string && data.examName.size() <= 80 &&
+             data.examDate is string && data.examDate.size() <= 20 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPod(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 10 &&
+             data.memberUids[0] is string &&
+             data.isPublic is bool &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.course is string && data.course.size() >= 1 && data.course.size() <= 80 &&
+             data.tags is list && data.tags.size() <= 10 &&
+             (data.tags.size() == 0 || data.tags[0] is string) &&
+             data.members is list && data.members.size() >= 1 && data.members.size() <= 10 &&
+             data.members[0] is string &&
+             data.maxMembers is int && data.maxMembers >= 2 && data.maxMembers <= 10 &&
+             data.memberUids.size() <= data.maxMembers &&
+             data.streak is int && data.streak >= 0 && data.streak <= 10000 &&
+             data.lastCheckIn is string && data.lastCheckIn.size() <= 20 &&
+             data.sessions is list && data.sessions.size() <= 100 &&
+             data.resources is list && data.resources.size() <= 100 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // ---------- USER PROFILES ----------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().keys().hasAll(['uid', 'name', 'email', 'examName', 'examDate', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'name', 'email', 'examName', 'examDate', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'examName', 'examDate', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // ---------- STUDY PODS ----------
+    match /pods/{podId} {
+      allow get: if isSignedIn() &&
+                    isValidId(podId) &&
+                    (request.auth.uid in existing().memberUids || existing().isPublic == true);
+
+      allow list: if isSignedIn() &&
+                     (request.auth.uid in existing().memberUids || existing().isPublic == true);
+
+      allow create: if isSignedIn() &&
+                       isValidId(podId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().keys().hasAll(['ownerId', 'memberUids', 'isPublic', 'name', 'course', 'tags', 'members', 'maxMembers', 'streak', 'lastCheckIn', 'sessions', 'resources', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'memberUids', 'isPublic', 'name', 'course', 'tags', 'members', 'maxMembers', 'streak', 'lastCheckIn', 'sessions', 'resources', 'createdAt', 'updatedAt']) &&
+                       isValidPod(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(podId) &&
+                       isValidPod(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Join Pod
+                         (!(request.auth.uid in existing().memberUids) &&
+                          (request.auth.uid in incoming().memberUids) &&
+                          existing().memberUids.size() < existing().maxMembers &&
+                          incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'members', 'updatedAt']))
+                         ||
+                         // Action 2: Leave Pod
+                         ((request.auth.uid in existing().memberUids) &&
+                          !(request.auth.uid in incoming().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'members', 'updatedAt']))
+                         ||
+                         // Action 3: Member Check-In / Sessions / Resources update
+                         ((request.auth.uid in existing().memberUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['streak', 'lastCheckIn', 'sessions', 'resources', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(podId) &&
+                       (existing().ownerId == request.auth.uid ||
+                        (request.auth.uid in existing().memberUids && existing().memberUids.size() == 1));
+    }
+  }
+}
