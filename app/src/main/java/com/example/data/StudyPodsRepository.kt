@@ -120,13 +120,18 @@ class StudyPodsRepository(private val db: FirebaseFirestore) {
             if (!existing.exists()) {
                 val safeName = name.trim().take(80).ifEmpty { "Student" }
                 val safeEmail = email.trim().lowercase().take(120).ifEmpty { "student@studypods.app" }
+                val cal = java.util.Calendar.getInstance().apply {
+                    add(java.util.Calendar.DAY_OF_YEAR, 18)
+                }
+                val defaultExamDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                    .format(cal.time)
                 docRef.set(
                     mapOf(
                         "uid" to uid,
                         "name" to safeName,
                         "email" to safeEmail,
                         "examName" to "Final Exams",
-                        "examDate" to "",
+                        "examDate" to defaultExamDate,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp(),
                     )
@@ -137,6 +142,153 @@ class StudyPodsRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun seedDemoPodsIfEmpty(creatorEmail: String): Result<Unit> {
+        var docPath = "pods"
+        return try {
+            val uid = requireUserId()
+            val myExisting = db.collection("pods")
+                .whereArrayContains("memberUids", uid)
+                .limit(1)
+                .get()
+                .await()
+            if (!myExisting.isEmpty) return Result.success(Unit)
+
+            val publicExisting = db.collection("pods")
+                .whereEqualTo("isPublic", true)
+                .limit(1)
+                .get()
+                .await()
+            if (!publicExisting.isEmpty) return Result.success(Unit)
+
+            val isoFmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+            fun futureIso(days: Int, hour: Int): String {
+                val cal = java.util.Calendar.getInstance().apply {
+                    add(java.util.Calendar.DAY_OF_YEAR, days)
+                    set(java.util.Calendar.HOUR_OF_DAY, hour)
+                    set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0)
+                }
+                return isoFmt.format(cal.time)
+            }
+
+            val email = creatorEmail.ifBlank { uid }
+            val demoPods = listOf(
+                mapOf(
+                    "ownerId" to uid,
+                    "memberUids" to listOf(uid),
+                    "isPublic" to true,
+                    "name" to "CSE 301 Warriors",
+                    "course" to "Database Systems",
+                    "tags" to listOf("Midterm Prep", "Daily Practice"),
+                    "members" to listOf(email, "anika@studypods.demo", "rafi@studypods.demo", "mim@studypods.demo"),
+                    "maxMembers" to 6,
+                    "streak" to 12,
+                    "lastCheckIn" to "",
+                    "sessions" to listOf(
+                        mapOf("title" to "Normalization recap", "time" to futureIso(1, 18)),
+                        mapOf("title" to "SQL Joins & Indexing drill", "time" to futureIso(2, 18)),
+                    ),
+                    "resources" to listOf(
+                        mapOf(
+                            "title" to "ER Diagram Cheatsheet",
+                            "type" to "note",
+                            "content" to "Entity = rectangle, Attribute = oval, Relationship = diamond.",
+                            "sharedBy" to "anika@studypods.demo",
+                        ),
+                        mapOf(
+                            "title" to "3NF vs BCNF",
+                            "type" to "link",
+                            "content" to "https://www.geeksforgeeks.org/normal-forms-in-dbms/",
+                            "sharedBy" to email,
+                        ),
+                    ),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+                mapOf(
+                    "ownerId" to uid,
+                    "memberUids" to listOf(uid),
+                    "isPublic" to true,
+                    "name" to "Os Night Owls",
+                    "course" to "Operating Systems",
+                    "tags" to listOf("Final Exam", "Review"),
+                    "members" to listOf("tanvir@studypods.demo", email, "nayeem@studypods.demo"),
+                    "maxMembers" to 5,
+                    "streak" to 5,
+                    "lastCheckIn" to "",
+                    "sessions" to listOf(
+                        mapOf("title" to "Deadlock deep dive", "time" to futureIso(3, 20)),
+                    ),
+                    "resources" to listOf(
+                        mapOf(
+                            "title" to "Deadlock conditions",
+                            "type" to "note",
+                            "content" to "Mutual exclusion, hold and wait, no preemption, circular wait.",
+                            "sharedBy" to "tanvir@studypods.demo",
+                        ),
+                    ),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+                mapOf(
+                    "ownerId" to uid,
+                    "memberUids" to listOf(uid),
+                    "isPublic" to true,
+                    "name" to "Algo Grinders",
+                    "course" to "Algorithms",
+                    "tags" to listOf("Contest Prep", "Daily Practice"),
+                    "members" to listOf("sadia@studypods.demo", "rakib@studypods.demo", email, "tisha@studypods.demo"),
+                    "maxMembers" to 8,
+                    "streak" to 27,
+                    "lastCheckIn" to "",
+                    "sessions" to listOf(
+                        mapOf("title" to "Greedy & DP practice", "time" to futureIso(4, 17)),
+                    ),
+                    "resources" to emptyList<Map<String, Any>>(),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+                mapOf(
+                    "ownerId" to uid,
+                    "memberUids" to listOf("demo_farhan"),
+                    "isPublic" to true,
+                    "name" to "Network Ninjas",
+                    "course" to "Computer Networks",
+                    "tags" to listOf("Midterm Prep", "Concept Review"),
+                    "members" to listOf("farhan@studypods.demo", "lamia@studypods.demo"),
+                    "maxMembers" to 6,
+                    "streak" to 8,
+                    "lastCheckIn" to "",
+                    "sessions" to listOf(
+                        mapOf("title" to "Subnetting practice", "time" to futureIso(5, 16)),
+                    ),
+                    "resources" to listOf(
+                        mapOf(
+                            "title" to "OSI 7-Layer Summary",
+                            "type" to "note",
+                            "content" to "Physical, Data Link, Network, Transport, Session, Presentation, Application.",
+                            "sharedBy" to "farhan@studypods.demo",
+                        ),
+                    ),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            )
+
+            for (payload in demoPods) {
+                val ref = db.collection("pods").document()
+                docPath = ref.path
+                ref.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
             Result.failure(e)
         }
     }

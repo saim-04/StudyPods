@@ -197,3 +197,29 @@ test("Pod creation, filtered queries, join/leave, and member-only updates", asyn
   // Owner Alice can delete the pod
   await assertSucceeds(aliceDb.collection("pods").doc("pod_1").delete());
 });
+
+test("Authenticated user can seed a public Discover demo pod and join it", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  await assertSucceeds(
+    aliceDb.collection("pods").doc("discover_pod").set(
+      validPodPayload(ALICE_UID, "farhan@university.edu", {
+        memberUids: ["demo_farhan"],
+        isPublic: true,
+        name: "Network Ninjas",
+        course: "Computer Networks",
+      })
+    )
+  );
+
+  // Bob can join the Discover pod
+  await assertSucceeds(
+    bobDb.collection("pods").doc("discover_pod").update({
+      memberUids: ["demo_farhan", BOB_UID],
+      members: ["farhan@university.edu", "bob@uni.edu"],
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+});
+

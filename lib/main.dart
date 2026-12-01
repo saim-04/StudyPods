@@ -11,13 +11,15 @@ void main() async {
   // Data load korar age eta lage
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Firebase initialize koro
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
-
-  // Firebase session thakle real-time data sync shuru koro
-  await loadData();
+  // Firebase initialize koro (error holeo app UI jate crash na kore)
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    await loadData();
+  } catch (e) {
+    debugPrint('Firebase startup warning: $e');
+  }
 
   runApp(StudyPodsApp());
 }

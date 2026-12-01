@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart'
 
 // ============================================================
 // FIREBASE OPTIONS -- Provisioned Firebase project credentials
-// Matches app/google-services.json and firebase_applet_config.xml
+// Supports both Android and Flutter Web (Chrome in VS Code)
 // ============================================================
 class DefaultFirebaseOptions {
   static const String databaseId =
@@ -12,23 +12,29 @@ class DefaultFirebaseOptions {
 
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
-      throw UnsupportedError(
-        'Web options are not configured yet. Run "flutterfire configure" in VS Code if you want to run on Web.',
-      );
+      return web;
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
         return android;
       case TargetPlatform.iOS:
-        throw UnsupportedError(
-          'iOS options are not configured yet. Run "flutterfire configure" in VS Code for iOS.',
-        );
+      case TargetPlatform.macOS:
+      case TargetPlatform.windows:
+      case TargetPlatform.linux:
+        return web;
       default:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions are not configured for this platform.',
-        );
+        return web;
     }
   }
+
+  static const FirebaseOptions web = FirebaseOptions(
+    apiKey: 'AIzaSyBS8JjdfUITM-B5tpIMLukKpgSpen_YjCE',
+    appId: '1:621381714752:android:f83bfa3d79e5e7fea3f0a5',
+    messagingSenderId: '621381714752',
+    projectId: 'gen-lang-client-0317782223',
+    authDomain: 'gen-lang-client-0317782223.firebaseapp.com',
+    storageBucket: 'gen-lang-client-0317782223.firebasestorage.app',
+  );
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyBS8JjdfUITM-B5tpIMLukKpgSpen_YjCE',

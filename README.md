@@ -10,27 +10,31 @@ StudyPods is a collaborative study-group app where students can create or join s
    - Open the project root folder (the folder containing `pubspec.yaml` and `lib/`) in **VS Code** (`File -> Open Folder...`).
    - Make sure the official **Flutter** and **Dart** extensions are installed in VS Code.
 
-2. **Generate Flutter Platform Runner Folders (`android/`, etc.)**
-   - Because this workspace uses AI Studio's native Gradle layout (`/app`) for its cloud Android preview, run this once in the VS Code terminal (it will **not** overwrite `lib/` or `pubspec.yaml`):
+2. **Generate Flutter Platform Runner Folders (`android/`, `web/`)**
+   - Run this once in the VS Code terminal (it will **not** overwrite `lib/`, `pubspec.yaml`, or `analysis_options.yaml`):
      ```bash
-     flutter create . --platforms=android
+     flutter create . --platforms=android,web
      ```
-   - Copy the provisioned Firebase config file into Flutter's Android runner folder:
-     ```bash
-     cp app/google-services.json android/app/google-services.json
+   - If running on Android, copy the provisioned Firebase config file into Flutter's Android runner folder (Windows PowerShell):
+     ```powershell
+     Copy-Item app\google-services.json android\app\google-services.json
      ```
-   - Also make sure `android/app/build.gradle` (or `build.gradle.kts`) applies the Google Services plugin (`com.google.gms.google-services`) and has `minSdk = 23` (required by `firebase_auth`).
+     And in `android\settings.gradle.kts` add `id("com.google.gms.google-services") version "4.4.2" apply false` under `plugins`, and in `android\app\build.gradle.kts` add `id("com.google.gms.google-services")` under `plugins` and set `minSdk = 23`.
 
-3. **Install Dependencies & Run**
+3. **Install Dependencies & Run (Chrome or Android)**
    ```bash
    flutter pub get
-   flutter run
+   flutter run -d chrome
    ```
-   You can also press **F5** in VS Code using the pre-configured `.vscode/launch.json` (`StudyPods (Flutter)`).
+   *(Or run `flutter run` with an Android emulator/device connected, or press **F5** in VS Code using `.vscode/launch.json`.)*
 
 4. **Enable Email/Password Sign-In in Firebase Console (One-Time Step)**
    - Your Firebase project (`gen-lang-client-0317782223`) and Cloud Firestore database (`ai-studio-android-studypod-3418724b-f9c2-459b-afbf-38aef0ef69cd`) are already provisioned and security rules (`firestore.rules`) are deployed.
    - In the [Firebase Console](https://console.firebase.google.com/project/gen-lang-client-0317782223/authentication/providers), open **Authentication → Sign-in method → Email/Password** and click **Enable** so the Flutter Login/Sign Up screens work with email + password.
+
+5. **Demo Data for Presenting to Your Teacher**
+   - **Quick Demo Login**: On the Login screen, enter **`saim@university.edu`** / **`123456`** (or click **Reset sample data** anytime to restore fresh demo records).
+   - **Auto-Seeded Demo Pods**: On first login or sign-up, the app automatically populates **4 study pods** (3 active pods: *CSE 301 Warriors*, *Os Night Owls*, *Algo Grinders*, plus 1 discoverable pod: *Network Ninjas* with a **Join Pod** button), upcoming study sessions, shared notes & links, daily streaks (44 combined days), and an **18-day Final Exams** countdown.
 
 ---
 

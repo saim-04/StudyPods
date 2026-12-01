@@ -200,7 +200,7 @@ class _LoginPageState extends State<LoginPage> {
                     if (!context.mounted) return;
                     showMessage(
                       context,
-                      'Local cache cleared. Sign up or log in with Firebase.',
+                      'Sample data restored. Demo login: saim@university.edu / 123456',
                     );
                   },
                   child: Text(

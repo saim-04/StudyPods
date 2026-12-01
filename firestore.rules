@@ -90,8 +90,8 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
                        isValidId(podId) &&
                        incoming().ownerId == request.auth.uid &&
-                       request.auth.uid in incoming().memberUids &&
                        incoming().memberUids.size() == 1 &&
+                       (request.auth.uid in incoming().memberUids || incoming().isPublic == true) &&
                        incoming().keys().hasAll(['ownerId', 'memberUids', 'isPublic', 'name', 'course', 'tags', 'members', 'maxMembers', 'streak', 'lastCheckIn', 'sessions', 'resources', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['ownerId', 'memberUids', 'isPublic', 'name', 'course', 'tags', 'members', 'maxMembers', 'streak', 'lastCheckIn', 'sessions', 'resources', 'createdAt', 'updatedAt']) &&
                        isValidPod(incoming());

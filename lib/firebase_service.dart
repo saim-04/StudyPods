@@ -12,7 +12,7 @@ import 'models.dart';
 class FirebaseService {
   FirebaseService._();
 
-  static final FirebaseAuth auth = FirebaseAuth.instance;
+  static FirebaseAuth get auth => FirebaseAuth.instance;
 
   // Uses the provisioned named Firestore database ID (never falls back to unprovisioned "(default)")
   static FirebaseFirestore get db => FirebaseFirestore.instanceFor(
@@ -29,9 +29,16 @@ class FirebaseService {
   static final Map<String, Pod> _publicPodMap = {};
   static final Map<String, Pod> _myPodMap = {};
 
+  static String _defaultExamDate() {
+    DateTime now = DateTime.now();
+    DateTime exam = DateTime(now.year, now.month, now.day + 18);
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${exam.year}-${two(exam.month)}-${two(exam.day)}';
+  }
+
   // ---------- AUTHENTICATION ----------
 
-  static Future<({AppUser? user, String? error})> signUp({
+  static Future<({AppUser? user, String? error, String? code})> signUp({
     required String name,
     required String email,
     required String password,
@@ -43,7 +50,7 @@ class FirebaseService {
       );
       User? fbUser = credential.user;
       if (fbUser == null) {
-        return (user: null, error: 'Could not create user account.');
+        return (user: null, error: 'Could not create user account.', code: null);
       }
 
       await fbUser.updateDisplayName(name);
@@ -54,7 +61,7 @@ class FirebaseService {
         email: email,
         password: '',
         examName: 'Final Exams',
-        examDate: '',
+        examDate: _defaultExamDate(),
       );
 
       await db.collection('users').doc(fbUser.uid).set({
@@ -67,15 +74,15 @@ class FirebaseService {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-      return (user: newUser, error: null);
+      return (user: newUser, error: null, code: null);
     } on FirebaseAuthException catch (e) {
-      return (user: null, error: _friendlyAuthError(e));
+      return (user: null, error: _friendlyAuthError(e), code: e.code);
     } catch (e) {
-      return (user: null, error: 'Sign up failed: $e');
+      return (user: null, error: 'Sign up failed: $e', code: 'unknown');
     }
   }
 
-  static Future<({AppUser? user, String? error})> signIn({
+  static Future<({AppUser? user, String? error, String? code})> signIn({
     required String email,
     required String password,
   }) async {
@@ -86,21 +93,25 @@ class FirebaseService {
       );
       User? fbUser = credential.user;
       if (fbUser == null) {
-        return (user: null, error: 'Sign in failed.');
+        return (user: null, error: 'Sign in failed.', code: null);
       }
 
       AppUser profile = await loadOrCreateUserProfile(fbUser);
-      return (user: profile, error: null);
+      return (user: profile, error: null, code: null);
     } on FirebaseAuthException catch (e) {
-      return (user: null, error: _friendlyAuthError(e));
+      return (user: null, error: _friendlyAuthError(e), code: e.code);
     } catch (e) {
-      return (user: null, error: 'Login failed: $e');
+      return (user: null, error: 'Login failed: $e', code: 'unknown');
     }
   }
 
   static Future<void> signOut() async {
     await stopListeners();
-    await auth.signOut();
+    try {
+      await auth.signOut();
+    } catch (_) {
+      // ignore if Firebase not initialized in offline demo mode
+    }
   }
 
   static Future<AppUser> loadOrCreateUserProfile(User fbUser) async {
@@ -123,7 +134,7 @@ class FirebaseService {
       email: email,
       password: '',
       examName: 'Final Exams',
-      examDate: '',
+      examDate: _defaultExamDate(),
     );
 
     await docRef.set({
@@ -137,6 +148,25 @@ class FirebaseService {
     });
 
     return profile;
+  }
+
+  static Future<bool> hasAnyPods(String uid) async {
+    try {
+      QuerySnapshot<Map<String, dynamic>> mine = await db
+          .collection('pods')
+          .where('memberUids', arrayContains: uid)
+          .limit(1)
+          .get();
+      if (mine.docs.isNotEmpty) return true;
+      QuerySnapshot<Map<String, dynamic>> pub = await db
+          .collection('pods')
+          .where('isPublic', isEqualTo: true)
+          .limit(1)
+          .get();
+      return pub.docs.isNotEmpty;
+    } catch (_) {
+      return true;
+    }
   }
 
   // ---------- REAL-TIME FIRESTORE LISTENERS ----------
@@ -200,20 +230,30 @@ class FirebaseService {
 
   // ---------- POD & USER WRITE OPERATIONS ----------
 
-  static Future<void> createPod(Pod pod) async {
-    String? uid = auth.currentUser?.uid;
+  static Future<void> createPod(
+    Pod pod, {
+    bool isDiscoverDemo = false,
+  }) async {
+    String? uid;
+    try {
+      uid = auth.currentUser?.uid;
+    } catch (_) {
+      uid = null;
+    }
     if (uid == null) return;
+
     DocumentReference<Map<String, dynamic>> docRef = pod.id.isNotEmpty
         ? db.collection('pods').doc(pod.id)
         : db.collection('pods').doc();
     pod.id = docRef.id;
     pod.ownerId = uid;
-    pod.memberUids = [uid];
+    List<String> targetMemberUids = isDiscoverDemo ? ['demo_farhan'] : [uid];
+    pod.memberUids = targetMemberUids;
     pod.isPublic = true;
 
     await docRef.set({
       'ownerId': uid,
-      'memberUids': [uid],
+      'memberUids': targetMemberUids,
       'isPublic': true,
       'name': pod.name,
       'course': pod.course,
@@ -230,7 +270,7 @@ class FirebaseService {
   }
 
   static Future<void> joinPod(Pod pod, String uid, String email) async {
-    if (pod.id.isEmpty) return;
+    if (pod.id.isEmpty || uid.isEmpty) return;
     await db.collection('pods').doc(pod.id).update({
       'memberUids': FieldValue.arrayUnion([uid]),
       'members': FieldValue.arrayUnion([email]),
@@ -239,7 +279,7 @@ class FirebaseService {
   }
 
   static Future<void> leavePod(Pod pod, String uid, String email) async {
-    if (pod.id.isEmpty) return;
+    if (pod.id.isEmpty || uid.isEmpty) return;
     if (pod.members.isEmpty ||
         (pod.memberUids.length <= 1 && pod.memberUids.contains(uid))) {
       await db.collection('pods').doc(pod.id).delete();
@@ -254,6 +294,11 @@ class FirebaseService {
 
   static Future<void> syncPodActivity(Pod pod) async {
     if (pod.id.isEmpty) return;
+    try {
+      if (auth.currentUser == null) return;
+    } catch (_) {
+      return;
+    }
     await db.collection('pods').doc(pod.id).update({
       'streak': pod.streak,
       'lastCheckIn': pod.lastCheckIn,
@@ -268,6 +313,7 @@ class FirebaseService {
     String examName,
     String examDate,
   ) async {
+    if (uid.isEmpty) return;
     await db.collection('users').doc(uid).update({
       'examName': examName,
       'examDate': examDate,

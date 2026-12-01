@@ -48,6 +48,7 @@ class StudyPodsViewModel(
     init {
         viewModelScope.launch {
             repository.ensureUserProfile(currentUserName, currentUserEmail)
+            repository.seedDemoPodsIfEmpty(currentUserEmail)
         }
     }
 
